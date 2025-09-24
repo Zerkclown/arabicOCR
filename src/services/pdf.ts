@@ -214,7 +214,7 @@ export class PDFService implements PDFProcessor {
     }
   }
 
-  async renderPageToCanvas(filePath: string, pageNumber: number, scale: number = 1.0): Promise<HTMLCanvasElement> {
+    async renderPageToCanvas(filePath: string, pageNumber: number, scale: number = 1.0): Promise<HTMLCanvasElement> {
     const buffer = await this.loadPDFBuffer(filePath);
     const safeBuffer = this.createSafeBuffer(buffer);
     const pdf = await pdfjsLib.getDocument({ data: safeBuffer }).promise;
@@ -227,12 +227,43 @@ export class PDFService implements PDFProcessor {
     canvas.height = viewport.height;
     canvas.width = viewport.width;
     
-    await page.render({
+    const renderContext = {
       canvasContext: context,
       viewport: viewport,
       canvas: canvas,
-    }).promise;
+    };
     
+    await page.render(renderContext).promise;
+    return canvas;
+  }
+
+  // Render page to canvas using bookId (for stored PDF data)
+  async renderPageToCanvasFromBookId(bookId: string, pageNumber: number, scale: number = 1.0): Promise<HTMLCanvasElement> {
+    // Get stored PDF data
+    const storedData = localStorage.getItem(`pdf_${bookId}`);
+    if (!storedData) {
+      throw new Error('PDF data not found for book');
+    }
+    
+    const buffer = this.base64ToArrayBuffer(storedData);
+    const safeBuffer = this.createSafeBuffer(buffer);
+    const pdf = await pdfjsLib.getDocument({ data: safeBuffer }).promise;
+    const page = await pdf.getPage(pageNumber);
+    
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d')!;
+    
+    canvas.height = viewport.height;
+    canvas.width = viewport.width;
+    
+    const renderContext = {
+      canvasContext: context,
+      viewport: viewport,
+      canvas: canvas,
+    };
+    
+    await page.render(renderContext).promise;
     return canvas;
   }
 
@@ -347,8 +378,8 @@ export class PDFService implements PDFProcessor {
         try {
           console.log(`📄 Processing page ${pageNum}/${book.totalPages}`);
 
-          // Render page to canvas
-          const canvas = await this.renderPageToCanvas(book.filePath, pageNum, 2.0);
+          // Render page to canvas using stored PDF data
+          const canvas = await this.renderPageToCanvasFromBookId(bookId, pageNum, 2.0);
           
           // Process with OCR
           const ocrResult = await tesseractOCR.processImageCanvas(canvas);

@@ -272,9 +272,9 @@ function PDFViewer({ book, currentPage }: { book: Book; currentPage: number }) {
       // Import PDF service dynamically
       const { pdfService } = await import('../services/pdf');
       
-      // Render the PDF page to canvas
+      // Render the PDF page to canvas using book ID
       console.log('🎨 Rendering PDF page', currentPage, 'for book', book.title);
-      const canvas = await pdfService.renderPageToCanvas(book.filePath, currentPage, 1.5);
+      const canvas = await pdfService.renderPageToCanvasFromBookId(book.id, currentPage, 1.5);
       setPdfCanvas(canvas);
       
     } catch (error) {

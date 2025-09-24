@@ -59,3 +59,22 @@ body {
   background-color: #f4f1ea;
   color: #5c4b37;
 }
+
+/* OCR-generated text styles */
+.arabic-paragraph {
+  margin-bottom: 1.5rem;
+  text-align: justify;
+  text-justify: inter-word;
+}
+
+.page-header {
+  margin-bottom: 2rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #e5e5e5;
+}
+
+.page-number {
+  font-size: 0.875rem;
+  color: #6b7280;
+  font-weight: 500;
+}
