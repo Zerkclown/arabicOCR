@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+/* Arabic text specific styles */
+.arabic-text {
+  direction: rtl;
+  text-align: right;
+  font-family: 'Noto Naskh Arabic', 'Amiri', serif;
+  line-height: 1.8;
+  word-wrap: break-word;
+  hyphens: none;
+}
+
+/* Custom scrollbar for better reading experience */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 8px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
+
+/* Reading modes */
+.reading-mode-light {
+  background-color: #ffffff;
+  color: #1a1a1a;
+}
+
+.reading-mode-dark {
+  background-color: #1a1a1a;
+  color: #e5e5e5;
+}
+
+.reading-mode-sepia {
+  background-color: #f4f1ea;
+  color: #5c4b37;
+}
