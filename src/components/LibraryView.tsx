@@ -65,17 +65,28 @@ const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBook }) => {
     const files = event.target.files;
     if (!files) return;
 
+    const MAX_FILE_SIZE = 3 * 1024 * 1024; // 3MB limit
+
     for (const file of Array.from(files)) {
       if (file.type === 'application/pdf') {
+        // Check file size before attempting import
+        if (file.size > MAX_FILE_SIZE) {
+          const fileSizeMB = Math.round(file.size / 1024 / 1024);
+          const maxSizeMB = Math.round(MAX_FILE_SIZE / 1024 / 1024);
+          alert(`الملف كبير جداً: ${file.name}\nحجم الملف: ${fileSizeMB}MB\nالحد الأقصى المسموح: ${maxSizeMB}MB\n\nيرجى استخدام ملف أصغر أو ضغط الملف أولاً.`);
+          continue;
+        }
+
         try {
-          console.log('🔄 Starting PDF import from UI:', file.name);
+          console.log('🔄 Starting PDF import from UI:', file.name, `(${Math.round(file.size / 1024)}KB)`);
           await pdfService.importPDF(file);
           console.log('✅ PDF import completed successfully');
           loadBooks(); // Refresh the book list
           alert(`تم استيراد الكتاب بنجاح: ${file.name}\nسيتم معالجته تلقائياً باستخدام OCR`);
         } catch (error) {
           console.error('❌ Error importing PDF:', error);
-          alert(`فشل في استيراد الكتاب: ${file.name}\nالرجاء التحقق من أن الملف صالح وليس محمي بكلمة مرور.\n\nتفاصيل الخطأ: ${error instanceof Error ? error.message : String(error)}`);
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          alert(`فشل في استيراد الكتاب: ${file.name}\n\nتفاصيل الخطأ: ${errorMessage}\n\nنصائح:\n• تأكد من أن الملف ليس محمياً بكلمة مرور\n• جرب استخدام ملف أصغر حجماً\n• تأكد من أن الملف ليس تالفاً`);
         }
       } else {
         alert(`نوع الملف غير مدعوم: ${file.name}\nيرجى اختيار ملف PDF فقط`);
@@ -185,13 +196,18 @@ const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBook }) => {
                 className="hidden"
                 id="file-upload"
               />
-              <label
-                htmlFor="file-upload"
-                className="inline-flex items-center px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-medium rounded-xl hover:from-blue-700 hover:to-purple-700 transition-all duration-200 shadow-lg hover:shadow-xl cursor-pointer"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                إضافة كتاب
-              </label>
+              <div className="relative group">
+                <label
+                  htmlFor="file-upload"
+                  className="inline-flex items-center px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-medium rounded-xl hover:from-blue-700 hover:to-purple-700 transition-all duration-200 shadow-lg hover:shadow-xl cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  إضافة كتاب
+                </label>
+                <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-gray-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
+                  ملفات PDF فقط • حد أقصى 3MB • سيتم معالجتها بـ OCR تلقائياً
+                </div>
+              </div>
               <button
                 onClick={testOCRFunctionality}
                 className="inline-flex items-center px-3 py-2 bg-gradient-to-r from-green-600 to-teal-600 text-white text-sm font-medium rounded-xl hover:from-green-700 hover:to-teal-700 transition-all duration-200 shadow-lg hover:shadow-xl"

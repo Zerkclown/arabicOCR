@@ -47,6 +47,13 @@ export class PDFService implements PDFProcessor {
     try {
       console.log('🔄 Starting PDF import for:', file.name, `(${file.size} bytes)`);
       
+      // Check file size limits (localStorage has ~5-10MB limit, base64 adds 33% overhead)
+      // So we limit to 3MB raw file size to be safe
+      const MAX_FILE_SIZE = 3 * 1024 * 1024; // 3MB
+      if (file.size > MAX_FILE_SIZE) {
+        throw new Error(`File size (${Math.round(file.size / 1024 / 1024)}MB) exceeds limit of ${Math.round(MAX_FILE_SIZE / 1024 / 1024)}MB. Please use a smaller PDF file.`);
+      }
+      
       // Read file as array buffer and create completely independent copy to avoid worker transfer issues
       console.log('📖 Reading file as array buffer...');
       const arrayBuffer = await file.arrayBuffer();
@@ -304,14 +311,18 @@ export class PDFService implements PDFProcessor {
 
   private async loadPDFBuffer(filePath: string): Promise<ArrayBuffer> {
     // In a real implementation, this would load from file system
-    // For now, we'll throw an error since we don't have the actual file
+    // For now, load from localStorage
+    console.log(`📖 Loading PDF data for: ${filePath}`);
     const storedData = localStorage.getItem(`pdf_${filePath}`);
     if (storedData) {
+      console.log(`✅ Found PDF data, size: ${Math.round(storedData.length / 1024)}KB (base64)`);
       const buffer = this.base64ToArrayBuffer(storedData);
       return buffer;
     }
     
-    throw new Error('PDF file not found in storage');
+    console.error(`❌ PDF data not found for: ${filePath}`);
+    console.log('Available PDF data keys:', Object.keys(localStorage).filter(key => key.startsWith('pdf_')));
+    throw new Error(`PDF data not found for book: ${filePath}. The file may have been too large to store or there was an error during import.`);
   }
 
   private async storePDFData(bookId: string, arrayBuffer: ArrayBuffer | Uint8Array): Promise<void> {
@@ -319,10 +330,23 @@ export class PDFService implements PDFProcessor {
     // For demo purposes, we'll store in localStorage (not recommended for production)
     try {
       const base64 = this.arrayBufferToBase64(arrayBuffer);
-      localStorage.setItem(`pdf_${bookId}`, base64);
+      const sizeKB = Math.round(base64.length / 1024);
+      console.log(`💾 Storing PDF data: ${sizeKB}KB (base64)`);
+      
+      // Check if we can actually store this data
+      const testKey = `pdf_${bookId}`;
+      localStorage.setItem(testKey, base64);
+      console.log('✅ PDF data stored successfully in localStorage');
     } catch (error) {
-      console.warn('Failed to store PDF data in localStorage:', error);
-      // In a real app, this would save to the file system via Tauri APIs
+      console.error('❌ Failed to store PDF data in localStorage:', error);
+      // Provide specific error messages for common issues
+      if (error instanceof Error) {
+        if (error.name === 'QuotaExceededError' || error.message.includes('quota')) {
+          throw new Error('File too large for browser storage. Please use a smaller PDF file (under 3MB).');
+        }
+        throw new Error(`Failed to store PDF data: ${error.message}`);
+      }
+      throw new Error('Failed to store PDF data: Unknown error');
     }
   }
 
