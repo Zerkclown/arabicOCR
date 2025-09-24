@@ -15,9 +15,41 @@ const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBook }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<'title' | 'addedDate' | 'status'>('addedDate');
   const [showFilters, setShowFilters] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState<Map<string, { currentPage: number; totalPages: number; percentage: number; status: string }>>(new Map());
+  const [showProgressBar, setShowProgressBar] = useState(true);
+  const [hasActiveProgress, setHasActiveProgress] = useState(false);
 
   useEffect(() => {
     loadBooks();
+    
+    // Set up OCR progress tracking
+    const unsubscribe = pdfService.onProgress((progress) => {
+      setOcrProgress(prev => {
+        const newMap = new Map(prev);
+        newMap.set(progress.bookId, progress);
+        
+        // Update active progress state
+        setHasActiveProgress(newMap.size > 0);
+        
+        // Remove completed progress after 5 seconds but keep the bar visible
+        if (progress.percentage === 100 || progress.status.includes('completed')) {
+          setTimeout(() => {
+            setOcrProgress(current => {
+              const updated = new Map(current);
+              updated.delete(progress.bookId);
+              setHasActiveProgress(updated.size > 0);
+              return updated;
+            });
+          }, 5000);
+        }
+        
+        return newMap;
+      });
+    });
+
+    return () => {
+      unsubscribe();
+    };
   }, []);
 
   const loadBooks = async () => {
@@ -177,6 +209,8 @@ const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBook }) => {
         </div>
       </div>
 
+
+
       {/* Enhanced search and filters */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <div className="bg-white/70 backdrop-blur-sm rounded-2xl border border-white/20 shadow-lg p-6 mb-6">
@@ -261,11 +295,87 @@ const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBook }) => {
                 viewMode={viewMode}
                 onOpen={() => onOpenBook?.(book)}
                 getStatusColor={getStatusColor}
+                ocrProgress={ocrProgress.get(book.id)}
               />
             ))}
           </div>
         )}
       </div>
+
+      {/* Persistent Progress Bar (like Chrome's download bar) */}
+      {(hasActiveProgress || ocrProgress.size > 0) && showProgressBar && (
+        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-lg z-50">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center justify-between py-3">
+              <div className="flex items-center space-x-3 rtl:space-x-reverse flex-1">
+                <div className="w-5 h-5 bg-blue-600 rounded-full flex items-center justify-center">
+                  <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-sm font-medium text-gray-900">
+                      معالجة OCR ({ocrProgress.size} كتاب)
+                    </p>
+                    <div className="text-xs text-gray-500">
+                      {hasActiveProgress ? 'جارٍ المعالجة...' : 'مكتمل'}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    {Array.from(ocrProgress.entries()).slice(0, 2).map(([bookId, progress]) => {
+                      const book = books.find(b => b.id === bookId);
+                      return book ? (
+                        <div key={bookId} className="flex items-center space-x-2 rtl:space-x-reverse">
+                          <span className="text-xs text-gray-600 flex-1 truncate">
+                            {book.title}
+                          </span>
+                          <div className="flex items-center space-x-2 rtl:space-x-reverse">
+                            <div className="w-20 bg-gray-200 rounded-full h-1.5">
+                              <div 
+                                className="bg-blue-600 h-1.5 rounded-full transition-all duration-300"
+                                style={{ width: `${progress.percentage}%` }}
+                              ></div>
+                            </div>
+                            <span className="text-xs text-gray-500 w-12 text-right">
+                              {progress.percentage}%
+                            </span>
+                          </div>
+                        </div>
+                      ) : null;
+                    })}
+                    {ocrProgress.size > 2 && (
+                      <div className="text-xs text-gray-500">
+                        +{ocrProgress.size - 2} كتاب آخر...
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowProgressBar(false)}
+                className="ml-4 p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                title="إخفاء شريط التقدم"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Show Progress Bar Button (when hidden and there's active progress) */}
+      {(hasActiveProgress || ocrProgress.size > 0) && !showProgressBar && (
+        <button
+          onClick={() => setShowProgressBar(true)}
+          className="fixed bottom-4 right-4 bg-blue-600 text-white p-3 rounded-full shadow-lg hover:bg-blue-700 transition-colors z-50"
+          title="إظهار شريط التقدم"
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+          </svg>
+        </button>
+      )}
     </div>
   );
 };
@@ -275,9 +385,10 @@ interface BookCardProps {
   viewMode: 'grid' | 'list';
   onOpen: () => void;
   getStatusColor: (status: ProcessingStatus) => string;
+  ocrProgress?: { currentPage: number; totalPages: number; percentage: number; status: string };
 }
 
-const BookCard: React.FC<BookCardProps> = ({ book, viewMode, onOpen, getStatusColor }) => {
+const BookCard: React.FC<BookCardProps> = ({ book, viewMode, onOpen, getStatusColor, ocrProgress }) => {
   if (viewMode === 'list') {
     return (
       <div className="bg-white/70 backdrop-blur-sm rounded-xl border border-white/20 shadow-lg hover:shadow-xl transition-all duration-200 p-4">
@@ -297,12 +408,29 @@ const BookCard: React.FC<BookCardProps> = ({ book, viewMode, onOpen, getStatusCo
             </div>
           </div>
           <div className="flex items-center space-x-3 rtl:space-x-reverse">
-            <span className={`px-3 py-1 rounded-full text-xs font-medium border ${getStatusColor(book.processingStatus)}`}>
-              {book.processingStatus === 'pending' && 'في الانتظار'}
-              {book.processingStatus === 'processing' && 'جارٍ المعالجة'}
-              {book.processingStatus === 'completed' && 'مكتمل'}
-              {book.processingStatus === 'error' && 'خطأ'}
-            </span>
+            <div className="flex flex-col items-end space-y-2">
+              <span className={`px-3 py-1 rounded-full text-xs font-medium border ${getStatusColor(book.processingStatus)}`}>
+                {book.processingStatus === 'pending' && 'في الانتظار'}
+                {book.processingStatus === 'processing' && 'جارٍ المعالجة'}
+                {book.processingStatus === 'completed' && 'مكتمل'}
+                {book.processingStatus === 'error' && 'خطأ'}
+              </span>
+              {ocrProgress && (
+                <div className="w-32">
+                  <div className="flex justify-between text-xs text-gray-600 mb-1">
+                    <span>{ocrProgress.percentage}%</span>
+                    <span>{ocrProgress.currentPage}/{ocrProgress.totalPages}</span>
+                  </div>
+                  <div className="w-full bg-gray-200 rounded-full h-2">
+                    <div 
+                      className="bg-gradient-to-r from-blue-500 to-purple-500 h-2 rounded-full transition-all duration-300"
+                      style={{ width: `${ocrProgress.percentage}%` }}
+                    ></div>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1 truncate">{ocrProgress.status}</p>
+                </div>
+              )}
+            </div>
             <button
               onClick={onOpen}
               className="px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-medium rounded-lg hover:from-blue-700 hover:to-purple-700 transition-all duration-200 shadow-md hover:shadow-lg"
@@ -340,6 +468,21 @@ const BookCard: React.FC<BookCardProps> = ({ book, viewMode, onOpen, getStatusCo
         <p className="text-xs text-gray-500 mb-3">
           {new Date(book.addedDate).toLocaleDateString('ar-EG')}
         </p>
+        {ocrProgress && (
+          <div className="mb-3">
+            <div className="flex justify-between text-xs text-gray-600 mb-1">
+              <span>{ocrProgress.percentage}%</span>
+              <span>{ocrProgress.currentPage}/{ocrProgress.totalPages}</span>
+            </div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div 
+                className="bg-gradient-to-r from-blue-500 to-purple-500 h-2 rounded-full transition-all duration-300"
+                style={{ width: `${ocrProgress.percentage}%` }}
+              ></div>
+            </div>
+            <p className="text-xs text-gray-500 mt-1 truncate">{ocrProgress.status}</p>
+          </div>
+        )}
         <button
           onClick={onOpen}
           className="w-full px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-medium rounded-lg hover:from-blue-700 hover:to-purple-700 transition-all duration-200 shadow-md hover:shadow-lg"

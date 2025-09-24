@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { ArrowLeft, Settings, BookOpen, Type, Bookmark, Search } from 'lucide-react';
 import type { Book, ViewType, ReadingState } from '../types';
 import { databaseService } from '../services/databaseFactory';
+import { pdfService } from '../services/pdf';
 
 interface ReadingViewProps {
   book: Book;
@@ -345,11 +346,7 @@ function TextViewer({ book, currentPage }: { book: Book; currentPage: number }) 
   const [processedPage, setProcessedPage] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadProcessedPage();
-  }, [book.id, currentPage]);
-
-  const loadProcessedPage = async () => {
+  const loadProcessedPage = useCallback(async () => {
     try {
       setLoading(true);
       const pages = await databaseService.getProcessedPages(book.id);
@@ -360,7 +357,23 @@ function TextViewer({ book, currentPage }: { book: Book; currentPage: number }) 
     } finally {
       setLoading(false);
     }
-  };
+  }, [book.id, currentPage]);
+
+  useEffect(() => {
+    loadProcessedPage();
+  }, [loadProcessedPage]);
+
+  useEffect(() => {
+    // Listen for OCR progress updates to refresh when processing completes
+    const unsubscribe = pdfService.onProgress((progress) => {
+      if (progress.bookId === book.id && progress.percentage === 100) {
+        // Reload processed pages when OCR completes
+        setTimeout(() => loadProcessedPage(), 1000);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [book.id, loadProcessedPage]);
 
   if (loading) {
     return (

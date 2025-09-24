@@ -2,6 +2,7 @@
 import type { Book, ProcessedPage, ReadingState, Bookmark, TypographyPreset } from '../types';
 
 let mockBooks: Book[] = [];
+let mockProcessedPages: ProcessedPage[] = [];
 let nextId = 1;
 
 export class MockDatabaseService {
@@ -60,11 +61,19 @@ export class MockDatabaseService {
 
   // Other mock methods
   async addProcessedPage(page: ProcessedPage): Promise<void> {
-    console.log('📄 Mock: Added processed page for book', page.bookId);
+    // Remove existing page with same bookId and pageNumber
+    mockProcessedPages = mockProcessedPages.filter(p => 
+      !(p.bookId === page.bookId && p.pageNumber === page.pageNumber)
+    );
+    // Add new page
+    mockProcessedPages.push(page);
+    console.log('📄 Mock: Added processed page', page.pageNumber, 'for book', page.bookId);
   }
 
   async getProcessedPages(bookId: string): Promise<ProcessedPage[]> {
-    return [];
+    const pages = mockProcessedPages.filter(p => p.bookId === bookId);
+    console.log('📄 Mock: Retrieved', pages.length, 'processed pages for book', bookId);
+    return pages;
   }
 
   async saveReadingState(state: ReadingState): Promise<void> {

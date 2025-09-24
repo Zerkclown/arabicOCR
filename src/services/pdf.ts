@@ -8,6 +8,25 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
 export class PDFService implements PDFProcessor {
   private readonly pdfDataStore = new Map<string, string>(); // Store PDF data as base64
+  private readonly progressEvents = new EventTarget(); // For progress tracking
+
+  // Progress tracking methods
+  onProgress(callback: (progress: { bookId: string; currentPage: number; totalPages: number; percentage: number; status: string }) => void) {
+    const handler = (event: Event) => {
+      const customEvent = event as CustomEvent;
+      callback(customEvent.detail);
+    };
+    this.progressEvents.addEventListener('progress', handler);
+    return () => this.progressEvents.removeEventListener('progress', handler);
+  }
+
+  private emitProgress(bookId: string, currentPage: number, totalPages: number, status: string) {
+    const percentage = Math.round((currentPage / totalPages) * 100);
+    const progressEvent = new CustomEvent('progress', {
+      detail: { bookId, currentPage, totalPages, percentage, status }
+    });
+    this.progressEvents.dispatchEvent(progressEvent);
+  }
 
   // Helper method to create a safe copy of buffer data for PDF.js
   private createSafeBuffer(buffer: ArrayBuffer | Uint8Array): Uint8Array {
@@ -369,14 +388,17 @@ export class PDFService implements PDFProcessor {
       if (!book) return;
 
       console.log(`🔍 Starting OCR processing for book: ${book.title}`);
+      this.emitProgress(bookId, 0, book.totalPages, 'Initializing OCR...');
 
       // Initialize OCR service
       await tesseractOCR.initialize();
+      this.emitProgress(bookId, 0, book.totalPages, 'OCR initialized, processing pages...');
 
       // Process each page
       for (let pageNum = 1; pageNum <= book.totalPages; pageNum++) {
         try {
           console.log(`📄 Processing page ${pageNum}/${book.totalPages}`);
+          this.emitProgress(bookId, pageNum, book.totalPages, `Processing page ${pageNum}...`);
 
           // Render page to canvas using stored PDF data
           const canvas = await this.renderPageToCanvasFromBookId(bookId, pageNum, 2.0);
@@ -405,9 +427,11 @@ export class PDFService implements PDFProcessor {
           });
 
           console.log(`✅ Page ${pageNum} processed successfully (confidence: ${(ocrResult.confidence * 100).toFixed(1)}%)`);
+          this.emitProgress(bookId, pageNum, book.totalPages, `Page ${pageNum} completed`);
           
         } catch (pageError) {
           console.error(`❌ Failed to process page ${pageNum}:`, pageError);
+          this.emitProgress(bookId, pageNum, book.totalPages, `Error on page ${pageNum}`);
           // Continue with next page
         }
       }
@@ -418,12 +442,14 @@ export class PDFService implements PDFProcessor {
       });
 
       console.log(`🎉 OCR processing completed for book ${bookId}`);
+      this.emitProgress(bookId, book.totalPages, book.totalPages, 'OCR processing completed!');
       
     } catch (error) {
       console.error('❌ OCR processing failed:', error);
       await databaseService.updateBook(bookId, {
         processingStatus: 'error'
       });
+      this.emitProgress(bookId, 0, 0, 'OCR processing failed');
     }
   }
 
